@@ -134,6 +134,20 @@ export default function App() {
     document.documentElement.lang = appLanguage;
   }, [appLanguage]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("vs-sidebar-collapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("vs-sidebar-collapsed", String(sidebarCollapsed));
+    } catch {
+      // Private/incognito mode can block storage; collapse state just won't persist.
+    }
+  }, [sidebarCollapsed]);
   const [tab, setTab] = useState<"check" | "family" | "privacy" | "docs" | "media" | "diary" | "settings">(() =>
     new URLSearchParams(location.search).get("view") === "family"
       ? "family"
@@ -655,7 +669,10 @@ export default function App() {
           </button>
         </div>
       </div>
-      <aside className="sidebar" inert={review}>
+      <aside
+        className={`sidebar${sidebarCollapsed ? " collapsed" : ""}`}
+        inert={review || sidebarCollapsed}
+      >
         <a className="brand" href="/" aria-label="VaultShield home">
           <span className="brand-icon">
             <ShieldCheck size={25} />
@@ -718,13 +735,22 @@ export default function App() {
           <Menu size={22} />
         </button>
       </aside>
-      <div className="main-shell" inert={review}>
+      <div className={`main-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`} inert={review}>
         <header className="topbar">
           <div className="topbar-left">
             <button
               className="topbar-hamburger"
               onClick={() => setDrawerOpen(true)}
               aria-label={t("Open menu")}
+            >
+              <Menu size={20} />
+            </button>
+            <button
+              className="sidebar-toggle"
+              onClick={() => setSidebarCollapsed((v) => !v)}
+              aria-label={sidebarCollapsed ? t("Show sidebar") : t("Hide sidebar")}
+              aria-expanded={!sidebarCollapsed}
+              title={sidebarCollapsed ? t("Show sidebar") : t("Hide sidebar")}
             >
               <Menu size={20} />
             </button>

@@ -91,6 +91,10 @@ small {
   padding: 32px 22px;
   overflow-y: auto;
   overflow-x: hidden;
+  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.sidebar.collapsed {
+  transform: translateX(-100%);
 }
 .brand {
   display: flex;
@@ -201,6 +205,10 @@ nav {
 }
 .main-shell {
   margin-left: 252px;
+  transition: margin-left 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.main-shell.sidebar-collapsed {
+  margin-left: 0;
 }
 main {
   max-width: 1300px;
@@ -2427,6 +2435,20 @@ html[lang="hi"] h3 {
   flex-shrink: 0;
 }
 .topbar-hamburger:hover { background: #f1f5f9; }
+.sidebar-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: none;
+  color: #64748b;
+  border-radius: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.sidebar-toggle:hover { background: #f1f5f9; }
 .topbar-page-title {
   font-size: 0.95rem;
   font-weight: 600;
@@ -2851,6 +2873,7 @@ html[lang="hi"] h3 {
 }
 @media (max-width: 768px) {
   .topbar-hamburger { display: flex; }
+  .sidebar-toggle { display: none; }
   .topbar-ai-pill { display: none; }
 }
 @media (max-width: 480px) {

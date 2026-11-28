@@ -142,7 +142,6 @@ export default function MaaSummary({
           disabled={
             disabled ||
             busy ||
-            !support.summarizer ||
             (hybrid && !allowCloudFallback)
           }
           onClick={() => void summarize()}
@@ -178,17 +177,6 @@ export default function MaaSummary({
           </button>
         )}
       </div>
-      {!support.summarizer && (
-        <p className="tool-hint">
-          {contentKind === "assessment"
-            ? t(
-                "Local summarization is unavailable in this browser. The full assessment above is still available. No cloud translation was used.",
-              )
-            : t(
-                "Local summarization is unavailable in this browser. The Maa Mode safety guidance above is still available.",
-              )}
-        </p>
-      )}
       {busy && (
         <p role="status" className="local-progress">
           {t(progress)}
