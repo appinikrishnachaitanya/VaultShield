@@ -763,15 +763,27 @@ export async function analyzeDocumentText(
         onDeviceParams: { createOptions: textOnlyParams },
         inCloudParams: { model: modelName },
       });
-      const result = await boundedWait(
-        model.generateContent(prompt),
-        90_000,
-        "Document analysis timed out.",
-      );
-      responseText = result.response.text();
-      inferenceSource = result.response.inferenceSource === InferenceSource.ON_DEVICE
-        ? "ON_DEVICE"
-        : "IN_CLOUD";
+      try {
+        const result = await boundedWait(
+          model.generateContent(prompt),
+          90_000,
+          "Document analysis timed out.",
+        );
+        responseText = result.response.text();
+        inferenceSource = result.response.inferenceSource === InferenceSource.ON_DEVICE
+          ? "ON_DEVICE"
+          : "IN_CLOUD";
+      } catch (error) {
+        // On-device can hang rather than cleanly report unavailable (e.g. Chrome's
+        // shared model service has crash-looped), in which case PREFER_ON_DEVICE's
+        // own fallback never kicks in within the timeout. LOCAL_ONLY documents must
+        // never fall back to cloud; everything else already passed assertNoKnownLeak
+        // above, so a forced cloud retry here is safe.
+        if (localOnly) throw error;
+        onProgress?.("On-device analysis didn't respond. Falling back to cloud…");
+        responseText = await runCloudDocumentAnalysis(ai, modelName, prompt);
+        inferenceSource = "IN_CLOUD";
+      }
       recordAIResult(prompt, inferenceSource);
     } else if (localOnly) {
       throw new Error(
@@ -858,14 +870,10 @@ Write 2-3 simple sentences for a non-technical family member explaining:
 Use plain, calm language. No jargon. No personal information.`;
 
   onProgress?.("Generating plain-language explanation…");
-  const model = getGenerativeModel(ai, {
-    mode: InferenceMode.PREFER_ON_DEVICE,
-    onDeviceParams: { createOptions: chromeModelOptions(false) },
-    inCloudParams: { model: modelName },
-  });
-  const start = performance.now();
-  const result = await boundedWait(
-    model.generateContent(prompt),
+  const result = await generateWithOnDeviceFallback(
+    prompt,
+    modelName,
+    { createOptions: chromeModelOptions(false) },
     30_000,
     "Explanation generation timed out.",
   );
@@ -891,6 +899,44 @@ async function boundedWait<T>(
     ]);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+type GenerateContentResult = {
+  response: {
+    text(): string;
+    inferenceSource?: string;
+  };
+};
+
+/**
+ * PREFER_ON_DEVICE, with a forced ONLY_IN_CLOUD retry if it hangs or errors.
+ * On-device can hang rather than cleanly report unavailable (e.g. Chrome's shared
+ * model service has crash-looped), in which case PREFER_ON_DEVICE's own fallback
+ * never kicks in within the timeout. Only call this with a prompt that has already
+ * passed assertNoKnownLeak — it WILL reach the cloud on fallback.
+ */
+async function generateWithOnDeviceFallback(
+  prompt: string,
+  modelName: string,
+  onDeviceParams: Record<string, unknown>,
+  timeoutMs: number,
+  timeoutMessage: string,
+): Promise<GenerateContentResult> {
+  if (!ai) throw new Error("Firebase AI not configured.");
+  try {
+    const model = getGenerativeModel(ai, {
+      mode: InferenceMode.PREFER_ON_DEVICE,
+      onDeviceParams,
+      inCloudParams: { model: modelName },
+    });
+    return await boundedWait(model.generateContent(prompt), timeoutMs, timeoutMessage);
+  } catch {
+    const cloudModel = getGenerativeModel(ai, {
+      mode: InferenceMode.ONLY_IN_CLOUD,
+      inCloudParams: { model: modelName },
+    });
+    return await boundedWait(cloudModel.generateContent(prompt), timeoutMs, timeoutMessage);
   }
 }
 
@@ -969,16 +1015,13 @@ Respond with ONLY a JSON object (no markdown fences) with this exact shape:
   "personalMessage": one short, warm, encouraging sentence written directly to the writer
 }${languageInstruction}`;
 
-  const model = getGenerativeModel(ai, {
-    mode: InferenceMode.PREFER_ON_DEVICE,
-    onDeviceParams: {
+  const result = await generateWithOnDeviceFallback(
+    prompt,
+    modelName,
+    {
       createOptions: chromeModelOptions(false),
       promptOptions: { responseConstraint: diaryResponseSchema },
     },
-    inCloudParams: { model: modelName },
-  });
-  const result = await boundedWait(
-    model.generateContent(prompt),
     60_000,
     "Diary reflection timed out.",
   );
@@ -1688,11 +1731,6 @@ export async function chatWithDocument(
   const tokenized = vault.tokenize(question);
   assertNoKnownLeak(tokenized.text, vault);
   const { model: modelName } = settings();
-  const model = getGenerativeModel(ai, {
-    mode: InferenceMode.PREFER_ON_DEVICE,
-    onDeviceParams: { createOptions: chromeModelOptions(false) },
-    inCloudParams: { model: modelName },
-  });
   const noun =
     contentKind === "recording"
       ? "audio or video recording's transcript"
@@ -1709,8 +1747,10 @@ ${tokenizedDocText}
 Question: ${tokenized.text}
 
 Answer concisely and helpfully. If the ${noun} does not contain enough information to answer the question, say so clearly.${language === "hi" ? " Respond in Hindi (Devanagari script)." : language === "fr" ? " Respond in French." : ""}`;
-  const raw = await boundedWait(
-    model.generateContent(prompt),
+  const raw = await generateWithOnDeviceFallback(
+    prompt,
+    modelName,
+    { createOptions: chromeModelOptions(false) },
     30_000,
     "Chat timed out.",
   );
