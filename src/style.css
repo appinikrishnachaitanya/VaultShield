@@ -205,7 +205,6 @@ nav {
 }
 .main-shell {
   margin-left: 252px;
-  transition: margin-left 0.22s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .main-shell.sidebar-collapsed {
   margin-left: 0;
