@@ -1155,6 +1155,7 @@ blockquote {
   background: #f1f5f9;
   padding: 10px;
   border-radius: 10px;
+  margin: 18px 0 0;
 }
 .image-preview img {
   width: 55px;
