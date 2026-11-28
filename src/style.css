@@ -209,6 +209,9 @@ nav {
 .main-shell.sidebar-collapsed {
   margin-left: 0;
 }
+.main-shell.sidebar-collapsed main {
+  max-width: 1552px;
+}
 main {
   max-width: 1300px;
   margin: auto;
