@@ -109,11 +109,17 @@ export default function Account() {
         }
       } else {
         const code = (error as { code?: string }).code;
+        // The user closed the popup or opened a second one themselves - not a
+        // failure worth a red error message, just silently let them retry.
+        if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request")
+          return;
         const nativeMessage = error instanceof Error ? error.message : "";
         setMessage(
           code === "auth/operation-not-allowed"
             ? t("Enable Google sign-in in Firebase Authentication first.")
-            : nativeMessage || t("Could not complete this action. Please try again."),
+            : code
+              ? t("Could not complete this action. Please try again.")
+              : nativeMessage || t("Could not complete this action. Please try again."),
         );
       }
     } finally {
